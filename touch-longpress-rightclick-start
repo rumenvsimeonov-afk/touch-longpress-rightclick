@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/touch-longpress-rightclick"
+CONFIG_FILE="$CONFIG_DIR/config"
+
+TOUCH_LONGPRESS_DEVICE="${TOUCH_LONGPRESS_DEVICE:-ILITEK ILITEK-TP}"
+TOUCH_LONGPRESS_OUTPUT="${TOUCH_LONGPRESS_OUTPUT:-}"
+TOUCH_LONGPRESS_HOLD_MS="${TOUCH_LONGPRESS_HOLD_MS:-560}"
+TOUCH_LONGPRESS_MOVE_PX="${TOUCH_LONGPRESS_MOVE_PX:-32}"
+TOUCH_LONGPRESS_RIGHT_BUTTON="${TOUCH_LONGPRESS_RIGHT_BUTTON:-3}"
+TOUCH_LONGPRESS_LEFT_BUTTON="${TOUCH_LONGPRESS_LEFT_BUTTON:-1}"
+TOUCH_LONGPRESS_VERBOSE="${TOUCH_LONGPRESS_VERBOSE:-0}"
+TOUCH_LONGPRESS_CONFIGURE_XFCE="${TOUCH_LONGPRESS_CONFIGURE_XFCE:-1}"
+TOUCH_LONGPRESS_DOUBLE_CLICK_TIME="${TOUCH_LONGPRESS_DOUBLE_CLICK_TIME:-650}"
+TOUCH_LONGPRESS_DOUBLE_CLICK_DISTANCE="${TOUCH_LONGPRESS_DOUBLE_CLICK_DISTANCE:-32}"
+
+if [ -r "$CONFIG_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$CONFIG_FILE"
+fi
+
+if ! command -v touch-longpress-rightclick >/dev/null 2>&1; then
+    exit 127
+fi
+
+if ! command -v xinput >/dev/null 2>&1 ||
+   ! xinput list --name-only | grep -Fxq "$TOUCH_LONGPRESS_DEVICE"; then
+    exit 0
+fi
+
+if [ -n "$TOUCH_LONGPRESS_OUTPUT" ] &&
+   command -v xrandr >/dev/null 2>&1 &&
+   xrandr --query | grep -q "^$TOUCH_LONGPRESS_OUTPUT connected"; then
+    xinput map-to-output "$TOUCH_LONGPRESS_DEVICE" "$TOUCH_LONGPRESS_OUTPUT"
+    xinput map-to-output "$TOUCH_LONGPRESS_DEVICE Mouse" "$TOUCH_LONGPRESS_OUTPUT" \
+        2>/dev/null || true
+fi
+
+if [ "$TOUCH_LONGPRESS_CONFIGURE_XFCE" = "1" ] &&
+   command -v xfconf-query >/dev/null 2>&1; then
+    xfconf-query -c thunar -p /misc-single-click -s false 2>/dev/null || true
+    xfconf-query -c xfce4-desktop -p /desktop-icons/single-click -s false \
+        2>/dev/null || true
+    xfconf-query -c xsettings -p /Net/DoubleClickTime \
+        -s "$TOUCH_LONGPRESS_DOUBLE_CLICK_TIME" 2>/dev/null || true
+    xfconf-query -c xsettings -p /Net/DoubleClickDistance \
+        -s "$TOUCH_LONGPRESS_DOUBLE_CLICK_DISTANCE" 2>/dev/null || true
+fi
+
+pkill -u "$USER" -x touch-longpress-rightclick 2>/dev/null || true
+
+args=(
+    -n "$TOUCH_LONGPRESS_DEVICE"
+    -t "$TOUCH_LONGPRESS_HOLD_MS"
+    -m "$TOUCH_LONGPRESS_MOVE_PX"
+    -b "$TOUCH_LONGPRESS_RIGHT_BUTTON"
+    -l "$TOUCH_LONGPRESS_LEFT_BUTTON"
+)
+
+if [ "$TOUCH_LONGPRESS_VERBOSE" = "1" ]; then
+    args+=(-v)
+fi
+
+exec touch-longpress-rightclick "${args[@]}"
